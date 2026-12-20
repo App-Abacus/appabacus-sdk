@@ -30,7 +30,9 @@ For Kotlin, Flutter or React Native see the [mobile guide](Mobile.md). Follow th
 
 ## 3. Record qualifying usage
 
-For Swift, follow the [usage policy and Settings example](Swift.md). Automatic reporting requires both rules to allow opt-out. Unknown rules require an explicit choice. Turn on **Include detailed reports** in Sandbox to test usage days, properties and progress. Manual clients must wait for permission. Call `active()` on activation unless the SwiftUI modifier handles it. Call the usage-day method when your app actually consumes a free day, such as on completing a session. A launch alone should count only if that is how your app defines a day of usage.
+**AppAbacus does not require an activity sharing prompt.** For Swift, attach `.appAbacusActivity(analytics)` and follow the [usage policy and Settings example](Swift.md). When both host rules allow opt-out, basic activity starts without asking unless the person opted out. Where opt-in is required or the rules are unknown, leave sharing off until the person enables it in Settings or grants permission through the app. Preserve any required disclosures.
+
+Turn on **Include detailed reports** in Sandbox to test usage days, properties and progress. Manual clients must wait for permission. Call `active()` on activation unless the SwiftUI modifier handles it. Call the usage-day method when your app actually consumes a free day, such as on completing a session. A launch alone should count only if that is how your app defines a day of usage.
 
 ```swift
 try await analytics.usageDay("days_played", goal: 7)

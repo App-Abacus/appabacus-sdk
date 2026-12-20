@@ -20,12 +20,14 @@ For a Swift package manifest, include these entries in your package and target d
 
 ## App usage policy
 
+**AppAbacus does not require an activity sharing prompt.** Use a switch in Settings. People can opt in there without a launch question, or turn off basic activity where automatic reporting is permitted. Keep any notices and consent steps your app requires.
+
 Pass your app's current Apple and local requirements on each launch. Neither app distribution nor a device's location or ATT settings determine these rules. Review [App Review Guidelines 5.1](https://developer.apple.com/app-store/review/guidelines/#privacy) and the [developer agreement §3.3.3](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) for your app, audience, storage, recipients and purposes.
 
 | Host decisions | First use with no saved choice |
 | --- | --- |
-| Both `.optOutAllowed` | Basic usage starts on activation. A notice offers Turn off and Dismiss. Dismiss never counts as consent. |
-| Either `.unknown` or `.optInRequired` | The first-use notice offers Share and Don’t share. Nothing reports until the person chooses Share. |
+| Both `.optOutAllowed` | Basic usage starts on activation without asking. The Settings switch starts on. |
+| Either `.unknown` or `.optInRequired` | The switch starts off. No reports leave the device until the person opts in through Settings or the app’s existing consent flow. |
 | Either `.disabled` | Reporting is blocked even with earlier permission. The Settings switch is unavailable. |
 
 **Basic usage** includes active days, new and returning installations, activity gaps, retention milestones and daily participation for Event count keys in `countEvents`. The default list is empty. The SDK strips properties from these counts. Reports carry the SDK version, UTC date and a fresh retry UUID. Call `count` for a reviewed session start or feature completion when those totals matter. Both rules must cover this measurement to permit automatic reporting.
@@ -72,7 +74,7 @@ Use the dashboard app ID without a suffix. The SDK selects the write key and the
 
 ### SwiftUI controls
 
-Keep one client for your app and its Settings screen. Attach the modifier once to the root view. It handles the notice, opt-in, activation and UTC rollover. Place the Settings component inside the app's Settings form. Provide your published privacy policy URL.
+Use one managed client for the root view and Settings. Attach `.appAbacusActivity(analytics)` once to handle activation and UTC rollover without presenting UI. The SDK checks the policy and saved choice before reporting. Put the switch and your published privacy policy URL in the app’s Settings form.
 
 ```swift
 import SwiftUI
@@ -91,12 +93,14 @@ struct ExampleRoot: View {
                 .navigationTitle("Settings")
             }
         }
-        .appAbacusUsage(analytics, privacyURL: privacyURL)
+        .appAbacusActivity(analytics)
     }
 }
 ```
 
-For UIKit or custom controls, observe `await analytics.usageUpdates()` or inspect `await analytics.usageStatus`. Use `showNotice` and `mode` to present a nonblocking notice for `.automatic` or an affirmative choice for `.awaitingChoice`. Connect the main switch to `try await analytics.setUsageEnabled(value)`. Dismiss an automatic notice with `try await analytics.dismissUsageNotice()`. Only call `try await analytics.setDetailedReportsEnabled(value)` after a separate choice. Report activation with `active()` after enabling and on foreground entry. Handle storage errors without blocking normal use.
+**Still seeing “Share usage analytics?”** The optional `.appAbacusUsage(analytics, privacyURL: privacyURL)` modifier adds a first-use banner. For Settings only, replace it with `.appAbacusActivity(analytics)` and check for a separate app-defined prompt. Use just one root modifier. Preserve any required disclosures. Changing the modifier leaves consent and saved refusals intact.
+
+For UIKit or custom controls, observe `await analytics.usageUpdates()` or inspect `await analytics.usageStatus`. Connect the main switch to `try await analytics.setUsageEnabled(value)`. Only call `try await analytics.setDetailedReportsEnabled(value)` after a separate choice. Report activation with `active()` after enabling and on foreground entry. Handle storage errors without blocking normal use.
 
 ### Policy changes and migration
 
@@ -126,6 +130,7 @@ func makeSandboxAnalytics(policy: AppAbacus.UsagePolicy) throws -> AppAbacus {
 Handle initialization failure without blocking the app. A policy-managed client applies its rules automatically. Calling the legacy `enable()` cannot override a managed choice. Existing manual integrations without a policy still start disabled and must manage permission themselves. Once you manage a namespace, always pass a policy. To test the usage-day example, turn on **Include detailed reports** in your Sandbox build.
 
 ```swift
+// Only needed if your app handles activation itself, without a SwiftUI modifier.
 // Call on activation, and again if use continues across a UTC day.
 func onActivation(_ analytics: AppAbacus) async throws {
     try await analytics.active()
@@ -169,7 +174,7 @@ Use JSON-compatible Swift values. For an existing JSON object, use `try AppAbacu
 
 ## Release comparisons and StoreKit
 
-Detailed and legacy manual reports include the bundle version when available. Pass `release: nil` to omit it. Legacy clients can attach `.appAbacusActivity(analytics)` for automatic activity. Managed apps should attach only `.appAbacusUsage(analytics)`.
+Detailed and legacy manual reports include the bundle version when available. Pass `release: nil` to omit it. Both managed and legacy clients can use `.appAbacusActivity(analytics)` for activation without a first-use prompt.
 
 After a successful new StoreKit purchase, `try await analytics.purchase("purchase_completed", result: result)` accepts a StoreKit verification result. It sends the product identifier on a count event for verified, non-revoked transactions only. Handle restores, renewals and transaction deduplication in your app. Keep entitlement checks and transaction finishing independent of analytics. For a funnel, advance its final step explicitly via `reach` after the purchase is verified.
 
