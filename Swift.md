@@ -4,14 +4,14 @@ Use one `AppAbacus` actor for the lifetime of the app. The package supports iOS 
 
 ## Install with Xcode
 
-In Xcode choose **File → Add Package Dependencies** and enter `https://github.com/App-Abacus/appabacus-sdk.git`. Select Swift SDK 0.8.0 or later and add **AppAbacus** to your app target. This version supports both automatic and fixed environments.
+The regional examples require Swift SDK 0.9.0 or later. In Xcode, add **AppAbacus** to your app target.
 
 For a local installation, download **Swift package** from **Setup & keys**, unzip it and use **Add Local** to select the folder containing `Package.swift`.
 
-For a Swift package manifest, include these entries in your package and target dependencies.
+For a remote installation, check that the matching version tag is available first. Choose **File → Add Package Dependencies** and enter `https://github.com/App-Abacus/appabacus-sdk.git`, or use these package and target dependencies.
 
 ```swift
-.package(url: "https://github.com/App-Abacus/appabacus-sdk.git", exact: "0.8.0")
+.package(url: "https://github.com/App-Abacus/appabacus-sdk.git", exact: "0.9.0")
 ```
 
 ```swift
@@ -20,21 +20,36 @@ For a Swift package manifest, include these entries in your package and target d
 
 ## App usage policy
 
-**AppAbacus does not require an activity sharing prompt.** Use a switch in Settings. People can opt in there without a launch question, or turn off basic activity where automatic reporting is permitted. Keep any notices and consent steps your app requires.
+**AppAbacus does not require an activity sharing prompt.** Give people a switch in Settings. Keep usage off until they opt in unless your publisher has established that both Apple and local rules permit automatic reporting for this app, audience, data and purpose. Honor previous refusals everywhere.
 
-Pass your app's current Apple and local requirements on each launch. Neither app distribution nor a device's location or ATT settings determine these rules. Review [App Review Guidelines 5.1](https://developer.apple.com/app-store/review/guidelines/#privacy) and the [developer agreement §3.3.3](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) for your app, audience, storage, recipients and purposes.
+### Apple review comes first
 
-| Host decisions | First use with no saved choice |
+[Guideline 5.1.1(ii)](https://developer.apple.com/app-store/review/guidelines/#privacy) covers anonymous usage data worldwide. Its legitimate-interest provision requires compliance with the applicable GDPR or similar statute. Also check prior consent for user or device data under the [developer agreement §3.3.3(B–C)](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) and disclosure and permission for sharing personal data under 5.1.2. A notice, dismissal, privacy label or ATT decision cannot establish analytics consent. Make withdrawal easy and keep paid features available.
+
+A released app disclosed default-on basic activity with an opt-out and separate detailed consent in its review notes. We found no rejection for that setup in the records reviewed. Distribution gives no assurance for your submission. Before shipping, check your review correspondence, flag relevant rejections and describe the actual first-use behavior in review notes. Leave unconfirmed rules at `.unknown`.
+
+### Which countries require opt-in?
+
+The `.regional()` policy adds a conservative minimum. These are SDK decisions for an installation with no saved choice. Other markets may also require permission.
+
+| Condition | First use |
 | --- | --- |
-| Both `.optOutAllowed` | Basic usage starts on activation without asking. The Settings switch starts on. |
-| Either `.unknown` or `.optInRequired` | The switch starts off. No reports leave the device until the person opts in through Settings or the app’s existing consent flow. |
-| Either `.disabled` | Reporting is blocked even with earlier permission. The Settings switch is unavailable. |
+| Either host rule is `.disabled` | Sharing stays blocked even with prior permission. |
+| Either rule is `.unknown` or `.optInRequired` | Sharing stays off until opt-in. |
+| Either region is in the EEA or an extra opt-in country, or either signal is missing or invalid | Sharing stays off until opt-in. |
+| Both rules are `.optOutAllowed` and both regions are known and outside the restricted set | Basic reporting starts on activation. The root modifier below shows **Turn off** and **Dismiss**. Dismissal only hides the notice. |
+
+The [EEA members](https://employment-social-affairs.ec.europa.eu/policies-and-activities/moving-working-europe/eu-social-security-coordination/frequently-asked-questions/faq-social-security-where-do-these-rules-apply_en) are Austria, Belgium, Bulgaria, Croatia, Cyprus, Czechia, Denmark, Estonia, Finland, France, Germany, Greece, Hungary, Ireland, Italy, Latvia, Lithuania, Luxembourg, Malta, the Netherlands, Poland, Portugal, Romania, Slovakia, Slovenia, Spain, Sweden, Iceland, Liechtenstein and Norway. [European device storage and access rules](https://www.edpb.europa.eu/system/files/documents/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf) can cover nonpersonal information. Check national requirements and any narrow exemptions separately. Being outside this list provides no legal clearance.
+
+When both rules allow automatic reporting, `await policy.regional()` checks the [current StoreKit storefront](https://developer.apple.com/documentation/storekit/storefront/) and the device’s current locale region. These signals can differ from physical location. No GPS or IP lookup is used. To add restrictions, use `await policy.regional(additionalOptInCountries: ["GB", "CH"])`. For existing region observers or tests, pass the codes directly with `policy.regional(storefrontCountry: "USA", deviceRegion: "FR")`. This example requires opt-in. Use ISO alpha-2 or alpha-3 country codes. An unrecognized additional code also requires opt-in. The plain 0.8.0 initializer without `.regional()` applies only the host rules.
 
 **Basic usage** includes active days, new and returning installations, activity gaps, retention milestones and daily participation for Event count keys in `countEvents`. The default list is empty. The SDK strips properties from these counts. Reports carry the SDK version, UTC date and a fresh retry UUID. Call `count` for a reviewed session start or feature completion when those totals matter. Both rules must cover this measurement to permit automatic reporting.
 
 **Detailed reports** start off. Set `offersDetails: true` to offer a second opt-in in Settings. Only after that additional choice can the SDK report progress (including usage days), funnels, unlisted events, properties, release labels and purchases. Never send personal information. Supply your own disclosure covering data, purposes, recipients, retention and withdrawal. The bundled privacy manifest covers basic product interaction. Review your final app privacy report for purchases, custom properties and other data you send.
 
 ## Automatic selection for App Store releases
+
+**Using MCP?** The agent should explain both options and the Apple privacy checklist. When `get_sdk_config` returns `swiftSetup.usagePolicy.confirmationRequired`, the agent shares the `confirmationUrl` with the workspace owner and waits. The owner chooses **Opt-in everywhere** or **Regional automatic usage** in **Setup & keys → Swift** and selects **Confirm policy**. Recheck `get_sdk_config` for this app’s Swift examples. A saved choice updates future setup instructions. It cannot give consent on a person’s behalf or change a shipped build.
 
 In **Setup & keys → Swift**, **Automatic (both keys)** is the default. Use the endpoint, app ID and both permanent write keys from the same app. Supply the values through your build configuration. Keep keys out of source control and chat. To try the usage example below, create `days_played` as **Usage days** with goal 7.
 
@@ -56,8 +71,8 @@ func makeAnalytics(
     approvedCounts: Set<String> = [],
     previousChoice: Bool? = nil
 ) async throws -> AppAbacus {
-    let policy = AppAbacus.UsagePolicy(apple: apple, localLaw: localLaw,
-        countEvents: approvedCounts, offersDetails: true)
+    let policy = await AppAbacus.UsagePolicy(apple: apple, localLaw: localLaw,
+        countEvents: approvedCounts, offersDetails: true, promptForOptIn: false).regional()
     return try await AppAbacus(
         endpoint: URL(string: "https://dashboard.example.com/v1/report")!,
         appID: "YOUR_APP_ID",
@@ -74,7 +89,7 @@ Use the dashboard app ID without a suffix. The SDK selects the write key and the
 
 ### SwiftUI controls
 
-Use one managed client for the root view and Settings. Attach `.appAbacusActivity(analytics)` once to handle activation and UTC rollover without presenting UI. The SDK checks the policy and saved choice before reporting. Put the switch and your published privacy policy URL in the app’s Settings form.
+Use one managed client for the root view and Settings. Attach `.appAbacusUsage` once for activation, UTC rollover and the automatic notice. With `promptForOptIn: false`, people who need to opt in see no launch question. The SDK checks the policy and saved choice before reporting. Put the switch and your published privacy policy URL in the app’s Settings form.
 
 ```swift
 import SwiftUI
@@ -93,12 +108,12 @@ struct ExampleRoot: View {
                 .navigationTitle("Settings")
             }
         }
-        .appAbacusActivity(analytics)
+        .appAbacusUsage(analytics, privacyURL: privacyURL)
     }
 }
 ```
 
-**Still seeing “Share usage analytics?”** The optional `.appAbacusUsage(analytics, privacyURL: privacyURL)` modifier adds a first-use banner. For Settings only, replace it with `.appAbacusActivity(analytics)` and check for a separate app-defined prompt. Use just one root modifier. Preserve any required disclosures. Changing the modifier leaves consent and saved refusals intact.
+**Still seeing “Share usage analytics?”** Check for a custom dialog and confirm `promptForOptIn: false` on the managed policy. Omitting that option preserves the original first-use question with `.appAbacusUsage`. If your app supplies all notices itself, use `.appAbacusActivity(analytics)` instead. Use only one root modifier. On 0.8.0 the activity modifier supports Settings-only opt-in, but the app must handle the regional check and automatic notice itself.
 
 For UIKit or custom controls, observe `await analytics.usageUpdates()` or inspect `await analytics.usageStatus`. Connect the main switch to `try await analytics.setUsageEnabled(value)`. Only call `try await analytics.setDetailedReportsEnabled(value)` after a separate choice. Report activation with `active()` after enabling and on foreground entry. Handle storage errors without blocking normal use.
 
@@ -106,7 +121,18 @@ For UIKit or custom controls, observe `await analytics.usageUpdates()` or inspec
 
 Pass the host's existing choice to `previousChoice` on first migration. Use `false` for a refusal, `true` only for valid permission covering the same usage, or `nil` for no decision. If a previous refusal cannot be distinguished from no decision, keep that installation off until the person chooses. The SDK can't recover choices held by an older host. A saved SDK decision takes priority over later migration arguments. The first managed launch clears legacy queues and progress from both reporting environments.
 
-Call `try await analytics.updateUsagePolicy(newPolicy)` before further activity if the host's rules change. A switch from automatic to opt-in pauses reporting unless there was an explicit opt-in. Change the policy's `version` for new purposes or recipients. A changed version or approved count set invalidates old grants and clears pending data. Refusals persist across updates, write-key rotations and distribution channels. Turning off reporting clears local measurement state and pending reports in both environments. Previously delivered reports remain.
+With `await policy.regional()`, the SwiftUI root modifier rechecks the storefront and device region on foreground entry when the answer could affect automatic reporting. Custom hosts can call `try await analytics.refreshUsageRegions()` on activation or a storefront change. If you supplied the two codes directly, resolve again with fresh codes and call `try await analytics.updateUsagePolicy(newPolicy)` before further activity.
+
+Use `updateUsagePolicy` when host rules change. Moving from automatic to opt-in pauses reporting and clears pending data unless there was an explicit opt-in. Change the policy's `version` for new purposes or recipients. A changed version or approved count set invalidates old grants and clears pending data. Refusals persist across updates, write-key rotations and distribution channels.
+
+### What stays on the device
+
+Managed Swift 0.8.0 and 0.9.0 use a backup-excluded `Application Support/AppAbacus` folder. File names use a hash of the app namespace. These are the SDK’s own files, separate from any settings your app keeps.
+
+* **Awaiting opt-in.** The `.json.usage` preferences file contains `version`, `countEvents`, `noticeSeen` and `details`. A new, undecided installation omits `choice`. There is no activity history, event queue or AppAbacus upload. Calls made while off are discarded.
+* **Automatic usage before any response.** A separate environment JSON file can already contain the last active UTC date, a measurement flag, the first active date through the retention window, the latest accepted participation date by event and pending reports. Each pending report has an event key, day, SDK version and retry UUID, plus applicable first-use, gap, retention or daily-participation fields. Basic reporting leaves progress positions empty and omits release labels and properties. Dismissal sets `noticeSeen` without recording permission.
+* **Turning sharing off.** The SDK saves `choice: false` and `details: false`, retaining the policy version, count keys and notice flag. It cancels sending and removes measurement files, pending reports and progress for both standard Live and Sandbox namespaces. Custom unpaired namespaces clear their own file. A request already delivered cannot be recalled. A storage error must be handled and cleanup retried.
+* **Region inputs.** Neither region code is written to SDK files or reports. The preference file contains no installation identifier, write key or consent timestamp.
 
 ## Fixed environment
 

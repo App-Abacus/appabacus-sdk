@@ -18,7 +18,7 @@ public struct AppAbacusUsageSettings: View {
 
     private var explanation: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("To improve this app, we share active days, return visits and selected feature counts with AppAbacus. You can change this in Settings at any time.")
+            Text("When sharing is on, we send active days, return visits and selected feature counts to AppAbacus to improve this app. You can change this in Settings at any time.")
             if let privacyURL { Link("Privacy policy", destination: privacyURL) }
         }
         .font(.footnote)
@@ -117,7 +117,7 @@ public struct AppAbacusUsageSettings: View {
 }
 
 extension View {
-    /// Attach once to the root of the app. Includes activity reporting and a nonmodal first-use choice.
+    /// Attach once to the root. With promptForOptIn false, only automatic reporting shows a notice.
     public func appAbacusUsage(_ analytics: AppAbacus, privacyURL: URL? = nil) -> some View {
         var notice = AppAbacusUsageSettings(analytics, privacyURL: privacyURL)
         notice.noticeOnly = true

@@ -43,8 +43,107 @@ final class UsagePolicyTests: XCTestCase {
                 if apple == .disabled || local == .disabled { XCTAssertEqual(policy.rule, .disabled) }
                 else if apple == .optOutAllowed && local == .optOutAllowed { XCTAssertEqual(policy.rule, .optOutAllowed) }
                 else { XCTAssertEqual(policy.rule, .optInRequired) }
+                XCTAssertEqual(policy.regional(storefrontCountry: "USA", deviceRegion: "CA").rule, policy.rule)
+                XCTAssertEqual(policy.regional(storefrontCountry: nil, deviceRegion: "FR").rule,
+                               policy.rule == .disabled ? .disabled : .optInRequired)
             }
         }
+    }
+
+    func testEitherEEASignalOrUnknownRequiresOptIn() {
+        let members = [
+            "AT": "AUT", "BE": "BEL", "BG": "BGR", "HR": "HRV", "CY": "CYP", "CZ": "CZE",
+            "DK": "DNK", "EE": "EST", "FI": "FIN", "FR": "FRA", "DE": "DEU", "GR": "GRC",
+            "HU": "HUN", "IE": "IRL", "IT": "ITA", "LV": "LVA", "LT": "LTU", "LU": "LUX",
+            "MT": "MLT", "NL": "NLD", "PL": "POL", "PT": "PRT", "RO": "ROU", "SK": "SVK",
+            "SI": "SVN", "ES": "ESP", "SE": "SWE", "IS": "ISL", "LI": "LIE", "NO": "NOR"
+        ]
+        for (device, store) in members {
+            XCTAssertEqual(automatic.regional(storefrontCountry: store, deviceRegion: "US").rule, .optInRequired, store)
+            XCTAssertEqual(automatic.regional(storefrontCountry: "USA", deviceRegion: device).rule, .optInRequired, device)
+        }
+        for invalid in [nil, "", "ZZZ", "xx", "EU", "001", "US!", "abcde"] {
+            XCTAssertEqual(automatic.regional(storefrontCountry: invalid, deviceRegion: "US").rule, .optInRequired)
+            XCTAssertEqual(automatic.regional(storefrontCountry: "USA", deviceRegion: invalid).rule, .optInRequired)
+        }
+        for code in ["USA", "CAN", "JPN", "AUS", "CHE", "GBR"] {
+            XCTAssertEqual(automatic.regional(storefrontCountry: code, deviceRegion: "NZ").rule, .optOutAllowed, code)
+        }
+        for extra in ["gb", "CAN", "???"] {
+            let policy = automatic.regional(storefrontCountry: "gbr", deviceRegion: "ca", additionalOptInCountries: [extra])
+            XCTAssertEqual(policy.rule, .optInRequired)
+        }
+    }
+
+    func testRegionalSettingsOnlyAndOnDeviceState() async throws {
+        let base = Policy(apple: .optOutAllowed, localLaw: .optOutAllowed, countEvents: ["round"],
+                          offersDetails: true, promptForOptIn: false)
+        let restricted = base.regional(storefrontCountry: "USA", deviceRegion: "DE")
+        let outside = base.regional(storefrontCountry: "USA", deviceRegion: "US")
+        let client = try make(restricted)
+        let before = await client.usageStatus
+        XCTAssertEqual(before?.mode, .awaitingChoice)
+        XCTAssertEqual(before?.showNotice, false)
+        try await client.active()
+        try await client.count("round")
+        let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(files, ["choice"])
+        func preferences() throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: choice)) as? [String: Any])
+        }
+        let initial = try preferences()
+        XCTAssertEqual(Set(initial.keys), ["countEvents", "details", "noticeSeen", "version"])
+        XCTAssertEqual(initial["countEvents"] as? [String], ["round"])
+        XCTAssertEqual(initial["details"] as? Bool, false)
+        XCTAssertEqual(initial["noticeSeen"] as? Bool, false)
+
+        try await client.updateUsagePolicy(outside)
+        let enabled = await client.usageStatus
+        XCTAssertEqual(enabled?.mode, .automatic)
+        XCTAssertEqual(enabled?.showNotice, true)
+        XCTAssertEqual(enabled?.includesDetails, false)
+        try await client.active()
+        try await client.dismissUsageNotice()
+        try await client.updateUsagePolicy(restricted)
+        let paused = await client.usageStatus
+        XCTAssertEqual(paused?.mode, .awaitingChoice)
+        XCTAssertEqual(paused?.showNotice, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
+        try await client.setUsageEnabled(true)
+        try await client.track("round")
+        try await client.setDetailedReportsEnabled(true)
+        try await client.setUsageEnabled(false)
+        let saved = try preferences()
+        XCTAssertEqual(Set(saved.keys), Set(initial.keys).union(["choice"]))
+        XCTAssertEqual(saved["choice"] as? Bool, false)
+        XCTAssertEqual(saved["details"] as? Bool, false)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["choice"])
+        let reopened = try make(outside, test: true, prior: true)
+        let refused = await reopened.usageStatus
+        XCTAssertEqual(refused?.mode, .optedOut)
+        XCTAssertEqual(refused?.showNotice, false)
+        try await reopened.active()
+        let reports = await receiver.reports
+        XCTAssertEqual(reports.map(\.event), ["$active", "round"])
+    }
+
+    func testRegionalRefreshRespectsExplicitRulesAndSuppliedSignals() async throws {
+        let unknown = await Policy(promptForOptIn: false).regional()
+        let client = try make(unknown)
+        try await client.refreshUsageRegions()
+        let pending = await client.usageStatus
+        XCTAssertEqual(pending?.mode, .awaitingChoice)
+        XCTAssertEqual(pending?.showNotice, false)
+        let outside = automatic.regional(storefrontCountry: "CAN", deviceRegion: "US")
+        try await client.updateUsagePolicy(outside)
+        try await client.refreshUsageRegions()
+        let current = await client.usageStatus
+        XCTAssertEqual(current?.mode, .automatic)
+        try await client.setUsageEnabled(true)
+        try await client.updateUsagePolicy(automatic.regional(storefrontCountry: nil, deviceRegion: "FR"))
+        let granted = await client.usageStatus
+        XCTAssertEqual(granted?.mode, .optedIn)
+        XCTAssertEqual(granted?.includesDetails, false)
     }
 
     func testUnknownWaitsForOptInAndNeverBackfills() async throws {

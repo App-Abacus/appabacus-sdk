@@ -1,7 +1,10 @@
 import Foundation
+#if canImport(StoreKit)
+import StoreKit
+#endif
 
 extension AppAbacus {
-    /// The host supplies both decisions for this installation. No location lookup is performed.
+    /// The host supplies both decisions. Regional checks can only restrict reporting.
     public struct UsagePolicy: Sendable, Equatable {
         public enum Rule: Sendable {
             case optOutAllowed, optInRequired, unknown, disabled
@@ -15,20 +18,93 @@ extension AppAbacus {
         public let offersDetails: Bool
         /// Change this when the purposes, recipients or disclosures change.
         public let version: String
+        /// Set false to leave opt-in to Settings while retaining the automatic Turn off / Dismiss notice.
+        public let promptForOptIn: Bool
+        private var regionalOptIn = false
+        // Only remember the publisher's extra restrictions when using live region signals.
+        private(set) var regionCheck: Set<String>?
 
         public init(apple: Rule = .unknown, localLaw: Rule = .unknown,
-                    countEvents: Set<String> = [], offersDetails: Bool = false, version: String = "1") {
+                    countEvents: Set<String> = [], offersDetails: Bool = false, version: String = "1",
+                    promptForOptIn: Bool = true) {
             self.apple = apple
             self.localLaw = localLaw
             self.countEvents = countEvents
             self.offersDetails = offersDetails
             self.version = version
+            self.promptForOptIn = promptForOptIn
         }
 
         public var rule: Rule {
             if apple == .disabled || localLaw == .disabled { return .disabled }
-            return apple == .optOutAllowed && localLaw == .optOutAllowed ? .optOutAllowed : .optInRequired
+            return !regionalOptIn && apple == .optOutAllowed && localLaw == .optOutAllowed ? .optOutAllowed : .optInRequired
         }
+
+        /// Resolve before initialization and again when the storefront or device region changes.
+        /// Only the result lives in the policy. Neither country is saved or sent to AppAbacus.
+        public func regional(additionalOptInCountries: Set<String> = []) async -> Self {
+            guard apple == .optOutAllowed, localLaw == .optOutAllowed else { return self }
+            #if canImport(StoreKit)
+            let storefront = await Storefront.current?.countryCode
+            #else
+            let storefront: String? = nil
+            #endif
+            var result = regional(storefrontCountry: storefront, deviceRegion: Self.region(of: .current),
+                                  additionalOptInCountries: additionalOptInCountries)
+            result.regionCheck = additionalOptInCountries
+            return result
+        }
+
+        /// Use with an existing storefront observer or for deterministic testing.
+        /// Both signals must be known and outside the EEA and any extra opt-in countries.
+        public func regional(storefrontCountry: String?, deviceRegion: String?,
+                             additionalOptInCountries: Set<String> = []) -> Self {
+            var result = self
+            result.regionCheck = nil
+            result.regionalOptIn = true
+            guard let store = Self.country(storefrontCountry), let device = Self.country(deviceRegion) else {
+                return result
+            }
+            var restricted = Self.eea
+            for code in additionalOptInCountries {
+                guard let country = Self.country(code) else { return result }
+                restricted.insert(country)
+            }
+            result.regionalOptIn = restricted.contains(store) || restricted.contains(device)
+            return result
+        }
+
+        private static let eea: Set<String> = [
+            "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+            "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"
+        ]
+
+        private static func region(of locale: Locale) -> String? {
+            if #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *) {
+                return locale.region?.identifier
+            } else {
+                return locale.regionCode
+            }
+        }
+
+        // StoreKit returns ISO alpha-3, while Locale normally supplies alpha-2.
+        private static func country(_ input: String?) -> String? {
+            guard let input, (2...3).contains(input.count),
+                  input.allSatisfy({ $0.isASCII && $0.isLetter }),
+                  let code = region(of: Locale(identifier: "und_" + input.uppercased())),
+                  code.count == 2, countries.contains(code) else { return nil }
+            return code
+        }
+
+        private static let countries: Set<String> = {
+            let codes: [String]
+            if #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *) {
+                codes = Locale.Region.isoRegions.map(\.identifier)
+            } else {
+                codes = Locale.isoRegionCodes
+            }
+            return Set(codes).subtracting(["EU", "EZ", "UN", "QO", "ZZ"])
+        }()
     }
 
     public struct UsageStatus: Sendable, Equatable {
@@ -87,7 +163,8 @@ extension AppAbacus {
             else if let choice = preferences.choice { mode = choice ? .optedIn : .optedOut }
             else { mode = policy.rule == .optOutAllowed ? .automatic : .awaitingChoice }
             return UsageStatus(mode: mode,
-                               showNotice: mode == .awaitingChoice || (mode == .automatic && !preferences.noticeSeen),
+                               showNotice: (mode == .awaitingChoice && policy.promptForOptIn)
+                                   || (mode == .automatic && !preferences.noticeSeen),
                                offersDetails: policy.offersDetails,
                                includesDetails: (mode == .optedIn || mode == .automatic) && preferences.details && policy.offersDetails)
         }

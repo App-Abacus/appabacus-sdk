@@ -65,7 +65,7 @@ public actor AppAbacus {
         let event: String
         let day: String
         let id: UUID
-        var sdk: String? = "swift/0.8.0"
+        var sdk: String? = "swift/0.9.0"
         var previous: UUID?
         var value: Int?
         var first: Bool?
@@ -253,6 +253,15 @@ public actor AppAbacus {
         guard var next = usage else { throw Failure.invalidConfiguration }
         let clear = next.reconcile(policy)
         try apply(next, clear: clear)
+    }
+
+    /// SwiftUI calls this on foreground entry. Custom hosts can also call it on storefront changes.
+    public func refreshUsageRegions() async throws {
+        guard let policy = usage?.policy, let extra = policy.regionCheck, usage?.preferences.choice == nil else { return }
+        let current = await policy.regional(additionalOptInCountries: extra)
+        // A newer policy or an explicit decision may have arrived during the StoreKit lookup.
+        guard !Task.isCancelled, usage?.policy == policy, usage?.preferences.choice == nil, current != policy else { return }
+        try updateUsagePolicy(current)
     }
 
     /// Call only in response to a user decision. Automatic reporting never creates an opt-in.
@@ -608,6 +617,8 @@ private struct ActivityModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: phase) {
             guard phase == .active else { return }
+            do { try await analytics.refreshUsageRegions() }
+            catch { return }
             while !Task.isCancelled {
                 try? await analytics.active()
                 do { try await Task.sleep(nanoseconds: 60_000_000_000) }

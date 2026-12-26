@@ -10,13 +10,17 @@
 - [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/Mobile.md)
 - [Source and tagged releases](https://github.com/App-Abacus/appabacus-sdk)
 
+## Product questions through AppAbacus MCP
+
+Check list_apps first. For authorized real usage, explicitly choose live. Keep Sandbox results separate. Use prioritize_apps for portfolio priorities and review_app with focus onboarding, retention, features or engagement for a single app. Read the matching get_events definitions and get_annotations. With local project access, trace SDK calls to actual screens and cite inspected files. Keep private code and keys out of MCP. Report dates, denominators and limitations. Check tracking and consent before interpreting zeroes. Recommend a small experiment with a baseline, guardrail and follow-up date. Reviews are read-only.
+
 ## Event properties
 
 Send optional JSON key/value pairs on custom events. Use track or count for occurrences. Progress events accept properties on each new step. New keys appear automatically in the dashboard. Use actual app values, avoid personal data and see the integration guide for examples.
 
 ## Audience and retention
 
-AppAbacus does not require an activity sharing prompt. For Swift 0.8.0 use .appAbacusActivity(analytics) at the root and AppAbacusUsageSettings(analytics, privacyURL: privacyURL) in Settings. Skip launch questions and banners. Follow swiftSetup.usagePolicy and keep required disclosures. Honor prior choices. With both host rules .optOutAllowed, basic activity can start without asking unless the person opted out. With .unknown or .optInRequired keep reporting off until opt-in, which can happen in Settings. Either .disabled blocks reporting.
+AppAbacus does not require an activity sharing prompt. With Swift 0.9.0 follow swiftSetup.usagePolicy. Use promptForOptIn: false with await policy.regional(), .appAbacusUsage(analytics, privacyURL: privacyURL) at the root and AppAbacusUsageSettings(analytics, privacyURL: privacyURL) in Settings. Use .appAbacusActivity(analytics) instead if the host handles notices. Opt in from Settings without a launch question. Preserve prior refusals. Only two explicit .optOutAllowed rules and known, unrestricted App Store and device regions outside the EEA allow automatic basic usage with Turn off / Dismiss. Either missing or invalid code requires opt-in. Either .disabled blocks reporting. Flag default-on collection and relevant rejections before release. Apple Guideline 5.1.1(ii) covers anonymous usage worldwide. Leave unconfirmed rules at .unknown.
 
 Only allowlisted counts and activity are basic usage. Verify separate detailed opt-in for progress and properties in Sandbox. Keep namespaces stable. Enable manual clients only after permission. Call active() on foreground entry and if use spans UTC midnight unless the SwiftUI modifier handles it. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
 
@@ -28,6 +32,8 @@ Check whether a key is an ordered funnel before using reach. Start at one and ne
 
 For Apple apps, including Flutter and React Native on iOS, show the developer the swiftSetup.applePrivacy checklist from list_apps or get_sdk_config. Summarize actual reports, consent controls, the privacy policy, App Store Connect disclosures, ATT and the Xcode privacy report. Identify missing or untested items. Leave policy decisions and submission to the publisher.
 
-Swift defaults to Automatic (both keys). Follow swiftSetup in list_apps and get_sdk_config for the bundled Swift SDK 0.8.0, download and initializer. Use the app ID and both permanent keys from private build settings. For missing keys, check list_apps.permissions.configureProduction and follow productionSetup to use prepare_production_config. If disabled, direct the owner to AI agents → Edit access → Configure production builds. Never ask for keys in chat. Development, TestFlight and unknown installs use Sandbox. App Store installs use Live. Use temporary agent keys only for fixed Sandbox verification. Never ship them.
+For Swift setup, check get_sdk_config.swiftSetup.usagePolicy for this app. Explain opt-in everywhere, regional automatic usage and the Apple privacy checklist to the workspace owner. If confirmationRequired, send the owner confirmationUrl and wait. Only the owner may choose in Setup & keys. Recheck get_sdk_config after confirmation and before release. Never choose for the owner or treat the selection as individual consent.
+
+Swift defaults to Automatic (both keys). Follow swiftSetup in list_apps and get_sdk_config for the bundled Swift SDK 0.9.0, download and initializer. Use the app ID and both permanent keys from private build settings. For missing keys, check list_apps.permissions.configureProduction and follow productionSetup to use prepare_production_config. If disabled, direct the owner to AI agents → Edit access → Configure production builds. Never ask for keys in chat. Development, TestFlight and unknown installs use Sandbox. App Store installs use Live. Use temporary agent keys only for fixed Sandbox verification. Never ship them.
 
 Use the endpoint, namespace and sandbox write key supplied by the developer for their app. The dashboard provides these in Setup & keys. Do not use Google credentials for reporting. Keep player identity, email addresses and personal data out of analytics events. Start with sandbox reports. Use the live environment only when the developer requests it.

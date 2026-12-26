@@ -10,11 +10,11 @@ Measure how many installations are on each step of a free allowance. If someone 
 
 For an agent implementing this, provide the target platform, the exact action that consumes one free day, and the values from **Setup & keys** through the project's configuration. Keep sandbox and live settings separate.
 
-For Swift integrations through MCP, follow `swiftSetup` in `get_sdk_config` for the automatic initializer and package download. If permanent keys are missing, check `list_apps.permissions.configureProduction` and follow `productionSetup` to install them with `prepare_production_config`. The owner can enable **Configure production builds** in **AI agents → Edit access**. Keep keys out of chat and source control. Use the temporary MCP key only in a fixed Sandbox test build. Never ship it.
+For Swift integrations through MCP, first review `get_sdk_config` and explain both usage options and Apple’s requirements to the workspace owner. If `swiftSetup.usagePolicy.confirmationRequired` is true, give the owner the `confirmationUrl` and wait for them to confirm in **Setup & keys → Swift**. Recheck `get_sdk_config` for the selected policy, initializer and package download. The selection does not supply individual user consent. If permanent keys are missing, check `list_apps.permissions.configureProduction` and follow `productionSetup` to install them with `prepare_production_config`. The owner can enable **Configure production builds** in **AI agents → Edit access**. Keep keys out of chat and source control. Use the temporary MCP key only in a fixed Sandbox test build. Never ship it.
 
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies**, enter the URL below and select version `0.8.0` or later. Add the `AppAbacus` product to your app target. The [Swift guide](Swift.md) shows both initializers and the local package option.
+**Swift** · Use the bundled Swift package for the regional policy, or choose **File → Add Package Dependencies** in Xcode and select a published tag of `0.9.0` or later when available. Add the `AppAbacus` product to your app target. The [Swift guide](Swift.md) shows both initializers and the local package option.
 
 ```text
 https://github.com/App-Abacus/appabacus-sdk.git
@@ -30,7 +30,7 @@ For Kotlin, Flutter or React Native see the [mobile guide](Mobile.md). Follow th
 
 ## 3. Record qualifying usage
 
-**AppAbacus does not require an activity sharing prompt.** For Swift, attach `.appAbacusActivity(analytics)` and follow the [usage policy and Settings example](Swift.md). When both host rules allow opt-out, basic activity starts without asking unless the person opted out. Where opt-in is required or the rules are unknown, leave sharing off until the person enables it in Settings or grants permission through the app. Preserve any required disclosures.
+**AppAbacus does not require an activity sharing prompt.** In Swift 0.9.0, use `promptForOptIn: false` with `await policy.regional()`, attach `.appAbacusUsage(analytics, privacyURL: privacyURL)` and provide the [Settings switch](Swift.md). Use `.appAbacusActivity(analytics)` instead if the app handles its own notices. The regional policy requires opt-in for either EEA or unknown signal. Only two known regions outside the restricted set and two explicit `.optOutAllowed` host decisions permit automatic basic usage with Turn off / Dismiss. Always honor prior refusals. [Apple’s Guideline 5.1.1(ii)](https://developer.apple.com/app-store/review/guidelines/#privacy) covers anonymous usage worldwide. Leave unconfirmed rules at `.unknown`.
 
 Turn on **Include detailed reports** in Sandbox to test usage days, properties and progress. Manual clients must wait for permission. Call `active()` on activation unless the SwiftUI modifier handles it. Call the usage-day method when your app actually consumes a free day, such as on completing a session. A launch alone should count only if that is how your app defines a day of usage.
 
@@ -125,7 +125,7 @@ await analytics.reach("upgrade_path", currentStep, 3)
 
 Check **Debugger** for up to 60 recent sandbox attempts from the past day. There are no live event payloads in the feed. For missing results, verify the key and environment, call `active()` after permission, then check the SDK queue and the event key.
 
-SDKs send a platform and version string such as `swift/0.8.0` so Debugger can flag old builds. Swift includes the bundle release for detailed and legacy manual reports. Other clients can provide a `release` string like `1.2 (42)`. In **Releases**, activity and events use the reporting version. Day 1, 7 and 30 retention uses the release at first activity, including when an installation updates. Seven-day funnel conversion uses entry release and only cohorts whose seventh UTC day has ended. The first release is kept locally until the last retention milestone.
+SDKs send a platform and version string such as `swift/0.9.0` so Debugger can flag old builds. Swift includes the bundle release for detailed and legacy manual reports. Other clients can provide a `release` string like `1.2 (42)`. In **Releases**, activity and events use the reporting version. Day 1, 7 and 30 retention uses the release at first activity, including when an installation updates. Seven-day funnel conversion uses entry release and only cohorts whose seventh UTC day has ended. The first release is kept locally until the last retention milestone.
 
 ## Privacy checklist
 
