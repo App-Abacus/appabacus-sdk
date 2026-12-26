@@ -49,7 +49,9 @@ When both rules allow automatic reporting, `await policy.regional()` checks the 
 
 ## Automatic selection for App Store releases
 
-**Using MCP?** The agent explains **Opt-in everywhere** and **Regional automatic usage** and asks you in chat. For new apps, agents pass `platform: "swift"` to `create_app`. When `confirmationRequired` is true, wait for the developer’s explicit answer and repeat the call with `confirmedSwiftUsage` set to `optIn` or `regional`. AppAbacus saves the choice with that app. You can change it later in **Setup & keys → Swift**. For existing apps without a saved choice, give the same advice and pass the answer to `get_sdk_config` for this setup only. The developer’s decision cannot give consent on a person’s behalf or change a shipped build.
+**Using MCP?** The agent asks you in chat to choose **Opt-in everywhere** or **Regional automatic usage**. For either policy, it also asks how to request opt-in wherever it is required. Choose a **first-use popup** or **Settings switch only**. You can change either choice later in **Setup & keys → Swift**.
+
+For new apps, agents pass `platform: "swift"` to `create_app`. When `confirmationRequired` is true, ask the outstanding questions in chat and wait for explicit answers. Repeat the call with `confirmedSwiftUsage` set to `optIn` or `regional` and `confirmedOptInUI` set to `popup` or `settings`. AppAbacus saves both choices with the new app. For existing apps, ask only about missing choices and pass the answers to `get_sdk_config` for this setup only. The developer’s decisions cannot give consent on a person’s behalf or change a shipped build.
 
 In **Setup & keys → Swift**, **Automatic (both keys)** is the default. Use the endpoint, app ID and both permanent write keys from the same app. Supply the values through your build configuration. Keep keys out of source control and chat. To try the usage example below, create `days_played` as **Usage days** with goal 7.
 
@@ -89,7 +91,7 @@ Use the dashboard app ID without a suffix. The SDK selects the write key and the
 
 ### SwiftUI controls
 
-Use one managed client for the root view and Settings. Attach `.appAbacusUsage` once for activation, UTC rollover and the automatic notice. With `promptForOptIn: false`, people who need to opt in see no launch question. The SDK checks the policy and saved choice before reporting. Put the switch and your published privacy policy URL in the app’s Settings form.
+Use one managed client for the root view and Settings. Attach `.appAbacusUsage` once for activation, UTC rollover and the automatic notice. The example uses `promptForOptIn: false` for Settings only. Set `promptForOptIn: true` for a first-use “Share usage analytics?” panel with Share and Don’t share buttons wherever opt-in is required. Both choices preserve the automatic Turn off / Dismiss notice. The SDK checks the policy and saved choice before reporting. Put the switch and your published privacy policy URL in the app’s Settings form.
 
 ```swift
 import SwiftUI
